@@ -33,6 +33,33 @@
   };
   tick(); setInterval(tick, 15000);
 
+  /* ---------- email: assembled here so scrapers never see it in the HTML ---------- */
+  const addr = el => `${el.dataset.u}@${el.dataset.d}`;
+  $$('.js-mail').forEach(a => {
+    a.href = 'mailto:' + addr(a);
+    if (a.classList.contains('js-mail-text')) a.textContent = addr(a);
+  });
+  const copyBtn = $('.copy-btn');
+  const copyStatus = $('.copy-status');
+  let copyT;
+  copyBtn?.addEventListener('click', async () => {
+    const text = addr(copyBtn);
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) {
+      const ta = Object.assign(document.createElement('textarea'), { value: text });
+      ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (_) {}
+      ta.remove();
+    }
+    copyBtn.textContent = ok ? 'Copied!' : 'Copy failed';
+    copyBtn.classList.toggle('is-done', ok);
+    copyStatus.textContent = ok ? 'Email address copied to clipboard' : 'Could not copy. Select the address and copy it manually.';
+    clearTimeout(copyT);
+    copyT = setTimeout(() => { copyBtn.textContent = 'Copy email'; copyBtn.classList.remove('is-done'); copyStatus.textContent = ''; }, 2000);
+  });
+
   /* ---------- no GSAP (CDN blocked): show everything, stop here ---------- */
   if (!hasGSAP) {
     $('.boot')?.remove();
@@ -131,15 +158,15 @@
     const c = { v: 0 };
     gsap.timeline({ onComplete: () => { boot.remove(); } })
       .to(c, {
-        v: 100, duration: 1.5, ease: 'power2.inOut',
+        v: 100, duration: .45, ease: 'power2.inOut',
         onUpdate() {
           const v = Math.round(c.v);
           num.textContent = String(v).padStart(2, '0');
           bar.style.width = v + '%';
         }
       })
-      .to(boot, { clipPath: 'inset(0 0 100% 0)', duration: 1, ease: 'expo.inOut' }, '+=.15')
-      .add(intro, '-=.55');
+      .to(boot, { clipPath: 'inset(0 0 100% 0)', duration: .3, ease: 'power3.in' }, '+=.02')
+      .add(intro, '-=.15');
     try { sessionStorage.setItem('booted', '1'); } catch (e) {}
   }
   function sessionStorageSafe(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }

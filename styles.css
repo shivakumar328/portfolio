@@ -426,3 +426,14 @@ ul,ol{list-style:none}
 @media (hover:none){
   .contact-big{color:var(--paper);-webkit-text-stroke:0;font-size:14vw;letter-spacing:-.045em}
 }
+
+/* copy email */
+.contact-mail{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 1.2rem}
+.copy-btn{
+  font:500 .85rem/1 var(--f-sans);color:var(--paper);background:none;cursor:pointer;
+  border:1px solid var(--rule);border-radius:999px;padding:.6rem 1rem;min-width:7.5rem;
+  transition:background .3s,color .3s,border-color .3s;
+}
+.copy-btn:hover{border-color:var(--paper)}
+.copy-btn.is-done{background:var(--signal);color:var(--signal-ink);border-color:var(--signal)}
+.copy-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
