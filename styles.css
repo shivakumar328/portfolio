@@ -510,3 +510,6 @@ ul,ol{list-style:none}
   .ctf-table td:nth-child(3){grid-column:1/-1}
   .ctf-table td:last-child{grid-column:1/-1;text-align:left}
 }
+.cert-note{color:var(--mute);font-size:.9rem;margin:-.4rem 0 1.2rem;max-width:30rem}
+.cert-note a{color:var(--paper);border-bottom:1px solid var(--faint);transition:color .3s,border-color .3s}
+.cert-note a:hover{color:var(--signal);border-color:var(--signal)}
