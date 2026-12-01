@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fam CTF 2026 — Writeup | Shivakumar S</title>
+<meta name="description" content="Writeup: four Fam CTF challenges covering Android native-library analysis, Firebase anonymous-auth abuse, App Check debug-token extraction, and reversing a custom HMAC with a decoy trap." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23020303'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='monospace' font-weight='700' font-size='34' fill='%2300FFA3'%3ES_%3C/text%3E%3C/svg%3E" />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --void:#020303; --panel:#080b0a; --paper:#e9eeeb; --mute:#89938f; --faint:#4a524f;
+    --rule:rgba(233,238,235,.12); --signal:#00ffa3; --signal-ink:#001a10; --warn:#ffb86b;
+    --f-sans:"Archivo",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,monospace;
+    --max:760px;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--void);color:var(--paper);font-family:var(--f-sans);font-size:1.05rem;line-height:1.65;-webkit-font-smoothing:antialiased}
+  ::selection{background:var(--signal);color:var(--signal-ink)}
+  a{color:var(--paper)}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 1.25rem}
+  header.top{padding:2.5rem 0 1rem}
+  .back{font-family:var(--f-mono);font-size:.82rem;color:var(--mute);display:inline-flex;gap:.5rem;align-items:center;border-bottom:1px solid transparent;transition:color .3s,border-color .3s}
+  .back:hover{color:var(--signal);border-color:var(--signal)}
+  h1{font-weight:900;font-variation-settings:"wdth" 118;font-size:clamp(2.1rem,6vw,3.2rem);line-height:1.04;letter-spacing:-.03em;margin:1.2rem 0 1rem}
+  .meta{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;font-family:var(--f-mono);font-size:.82rem;color:var(--mute);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:1rem 0;margin-bottom:2.6rem}
+  .meta b{color:var(--signal);font-weight:400}
+  main{padding-bottom:6rem}
+  .lede{font-size:1.18rem;color:#c4cbc8;margin-bottom:3rem;max-width:42em}
+  section.ch{padding:2.6rem 0;border-top:1px solid var(--rule)}
+  section.ch:first-of-type{border-top:none;padding-top:0}
+  .ch-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;flex-wrap:wrap;margin-bottom:.4rem}
+  .ch-head h2{font-weight:800;font-variation-settings:"wdth" 112;font-size:clamp(1.4rem,3.4vw,1.9rem);letter-spacing:-.02em}
+  .ch-cat{font-family:var(--f-mono);font-size:.78rem;color:var(--signal);white-space:nowrap}
+  .ch-clue{color:var(--mute);font-style:italic;font-size:.97rem;margin-bottom:1.3rem}
+  h3{font-weight:700;font-size:1.05rem;margin:1.6rem 0 .6rem;letter-spacing:-.01em}
+  p{margin-bottom:1rem;max-width:42em}
+  p.note{color:var(--mute);font-size:.95rem}
+  pre{
+    background:var(--panel);border:1px solid var(--rule);border-radius:10px;
+    padding:1.1rem 1.3rem;overflow-x:auto;font-family:var(--f-mono);font-size:.82rem;line-height:1.65;
+    margin:0 0 1.2rem;
+  }
+  code{font-family:var(--f-mono);font-size:.9em;background:var(--panel);padding:.1em .4em;border-radius:4px}
+  pre code{background:none;padding:0}
+  .flag{
+    display:inline-block;font-family:var(--f-mono);font-size:.95rem;color:var(--signal);
+    border:1px solid var(--signal);border-radius:999px;padding:.4rem 1rem;margin:.4rem 0 1.2rem;
+  }
+  .lesson{
+    border-left:2px solid var(--signal);padding:.2rem 0 .2rem 1.1rem;margin:1.4rem 0;
+    color:#c4cbc8;max-width:40em;
+  }
+  .lesson b{color:var(--paper)}
+  ul{padding-left:1.2rem;margin-bottom:1rem;max-width:42em}
+  li{margin-bottom:.35rem}
+  footer{border-top:1px solid var(--rule);padding:2rem 0 3rem;font-family:var(--f-mono);font-size:.82rem;color:var(--mute)}
+  footer a{border-bottom:1px solid var(--faint);transition:color .3s,border-color .3s}
+  footer a:hover{color:var(--signal);border-color:var(--signal)}
+  @media (max-width:600px){ body{font-size:1rem} .meta{gap:.5rem 1rem} }
+</style>
+</head>
+<body>
+<header class="top wrap">
+  <a class="back" href="../index.html#writeups">&larr; Back to portfolio</a>
+</header>
+
+<main class="wrap">
+  <h1>Fam CTF 2026: four Android and cloud challenges</h1>
+  <div class="meta">
+    <span>57th place <b>·</b> 1,850 points <b>·</b> 6/6 solved</span>
+    <span>November 2026</span>
+    <span>Categories: static analysis, dynamic analysis, Firebase, web</span>
+  </div>
+
+  <p class="lede">
+    Fam CTF shipped an Android app with a handful of deliberately planted weaknesses, each one
+    built around a real mistake teams make when shipping mobile apps backed by Firebase: secrets
+    baked into a native library, security rules that trust anonymous sessions, a debug-only bypass
+    left in a production build, and a signing routine with a decoy trap inside it. This covers four
+    of the six challenges solved, chosen because each demonstrates a distinct technique worth
+    writing up in full.
+  </p>
+
+  <section class="ch">
+    <div class="ch-head"><h2>1. The hardcoded secret</h2><span class="ch-cat">Static analysis</span></div>
+    <p class="ch-clue">“Many times devs put secrets in code and forget to remove.”</p>
+
+    <p>
+      An APK is just a zip file, so the first step with any Android challenge is extracting it and
+      looking at what shipped inside <code>lib/</code> rather than just the Java/Kotlin layer, since
+      native libraries are often assumed (wrongly) to be opaque enough to hide a secret in.
+    </p>
+    <pre><code>unzip -o fam-ctf.apk -d fam-ctf
+strings -n 8 fam-ctf/lib/arm64-v8a/libfam.so | grep -E 'FAM\{'</code></pre>
+    <p>
+      The flag comes back in plain text, referenced directly by the JNI export
+      <code>Java_com_ctf_fam_MainActivity_getSecretFromNative</code>. No decoding, no key, no
+      obfuscation — the string is simply present in the binary's read-only data section, exactly
+      where <code>strings</code> looks.
+    </p>
+    <div class="flag">FAM{str1ngs_d0nt_l13_1n_n4t1v3_l4nd}</div>
+    <div class="lesson">
+      <b>Lesson:</b> native code is not a hiding place. It's harder to read than decompiled Java,
+      but a flat string scan finds anything stored as plaintext regardless of which layer it sits in.
+    </div>
+  </section>
+
+  <section class="ch">
+    <div class="ch-head"><h2>2. The database that trusts anyone</h2><span class="ch-cat">Firebase / cloud</span></div>
+    <p class="ch-clue">“The door is open to anyone. You don't need a name to enter, but the room still has a lock.”</p>
+
+    <p>
+      Decompiling the APK with <a href="https://github.com/skylot/jadx" target="_blank" rel="noopener noreferrer">jadx</a>
+      turns the Dalvik bytecode back into readable Java, which is where the app's Firebase wiring
+      shows up: a call to <code>FirebaseAuth.getInstance().signInAnonymously()</code>, followed on
+      success by a read of a <code>/flag</code> node from the project's Realtime Database. The app's
+      Firebase Web API key is sitting in the same decompiled source, which is normal for Firebase —
+      it isn't a secret on its own — but it's what's needed to open a session.
+    </p>
+    <p>
+      The clue — “you don't need a name to enter” — points at anonymous authentication itself as the
+      vulnerability: the database's security rules apparently only check that a request is
+      authenticated at all, not who the user actually is. Firebase's Identity Toolkit REST API will
+      mint an anonymous session for anyone holding the project's API key:
+    </p>
+    <pre><code>curl -X POST \
+  'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=&lt;API_KEY&gt;' \
+  -d '{"returnSecureToken":true}'
+# -&gt; { "idToken": "...", "localId": "...", ... }
+
+curl 'https://fam-ctf-default-rtdb.asia-southeast1.firebasedatabase.app/flag.json?auth=&lt;idToken&gt;'</code></pre>
+    <div class="flag">FAM{4n0n_4uth_1s_n0t_s3cur3_en0ugh}</div>
+    <div class="lesson">
+      <b>Lesson:</b> a Firebase rule like <code>auth != null</code> is not access control, it's a
+      login wall. If anonymous sign-in is enabled, every attacker can walk through it. Rules need to
+      check a real claim — a role, a UID allow-list — not merely that <em>some</em> session exists.
+    </div>
+  </section>
+
+  <section class="ch">
+    <div class="ch-head"><h2>3. The debug token left in production</h2><span class="ch-cat">Dynamic analysis</span></div>
+    <p class="ch-clue">“The vault trusts no one it hasn't met. But the app already made introductions. The token is hiding in plain sight.”</p>
+
+    <p>
+      Firebase App Check is designed to prove a request is coming from a genuine, unmodified copy of
+      the app, and its “debug token” provider exists purely so engineers can test App Check-protected
+      endpoints from an emulator — it is explicitly meant to never ship in a release build. Here,
+      <code>libfam.so</code> exports a <code>getDebugToken</code> function, which is the first sign
+      that it did ship.
+    </p>
+    <p>
+      Disassembling the relevant function with <code>objdump -d</code> shows it XOR-decoding a
+      36-byte, UUID-shaped string against a small internal key schedule stored nearby in
+      <code>.rodata</code>. Reproducing that XOR in Python against the raw bytes recovers the token:
+    </p>
+    <pre><code># bytes read from .rodata at the offsets identified in the disassembly
+decoded = xor(ciphertext, key_schedule)
+# -&gt; 8F76557D-A35A-4B51-94D4-D0DF98D79B55</code></pre>
+    <p>
+      App Check's debug-token flow exchanges exactly this kind of value for a fully valid, signed App
+      Check token — no device attestation required, by design:
+    </p>
+    <pre><code>curl -X POST \
+  'https://firebaseappcheck.googleapis.com/v1/projects/&lt;PROJECT&gt;/apps/&lt;APP_ID&gt;:exchangeDebugToken' \
+  -H 'X-Goog-Api-Key: &lt;API_KEY&gt;' \
+  -d '{"debug_token":"8F76557D-A35A-4B51-94D4-D0DF98D79B55"}'
+# -&gt; { "token": "&lt;App Check JWT&gt;", "ttl": "3600s" }
+
+curl 'https://firestore.googleapis.com/v1/projects/fam-ctf/databases/(default)/documents/flags/flag3' \
+  -H 'X-Firebase-AppCheck: &lt;App Check JWT&gt;'</code></pre>
+    <div class="flag">FAM{4pp_ch3ck_byp4ss_g00d_j0b}</div>
+    <div class="lesson">
+      <b>Lesson:</b> a debug token is as powerful as a master key, because App Check will exchange it
+      for a token indistinguishable from a legitimate device's. Shipping one in a release build, even
+      lightly obfuscated, hands out that master key to anyone willing to run <code>strings</code> and
+      a disassembler.
+    </div>
+  </section>
+
+  <section class="ch">
+    <div class="ch-head"><h2>4. A signature with a trap built in</h2><span class="ch-cat">Web / reverse engineering</span></div>
+    <p class="ch-clue">“The server only trusts what it can verify. Intercept. Modify. But can you keep it honest? Only admin has clearance.”</p>
+
+    <p>
+      The remaining endpoint, <code>POST /api/check</code>, takes a JSON body like
+      <code>{"username":"admin"}</code> and an <code>X-Signature</code> header, rejecting any request
+      whose signature doesn't match its own computation. The signing routine,
+      <code>computeSignature</code>, lives in the same native library: it builds the string
+      <code>POST|/api/check|&lt;body&gt;</code>, runs it through a four-word internal state, and
+      finishes with an avalanche step functionally equivalent to MurmurHash3's <code>fmix64</code>.
+    </p>
+    <p>
+      Reading further into the disassembly turns up a second, easy-to-miss branch: if the FNV-1a hash
+      of the request body equals one specific hardcoded constant — which turns out to be exactly the
+      hash of the literal body <code>{"username":"admin"}</code> — the routine XORs one of its four
+      state words against <code>0xdeadbeefcafebabe</code> before producing the final signature. That
+      looks, at first glance, like “the” algorithm for the admin case. It is in fact a trap: the live
+      server computes signatures the ordinary way, without that XOR, so a signature generated by
+      following this special-cased branch is rejected, while recomputing the plain, untampered
+      algorithm for the same body validates correctly.
+    </p>
+    <pre><code># reimplement only the genuine path — no special-casing by username —
+# for body {"username":"admin"}
+sig_honest = compute_signature(method="POST", path="/api/check",
+                                body='{"username":"admin"}')
+
+curl -X POST 'https://ctf.fampay.co/api/check' \
+  -H 'Content-Type: application/json' \
+  -H "X-Signature: $sig_honest" \
+  -d '{"username":"admin"}'
+# -&gt; {"flag": "FAM{...}", "message": "Welcome, admin"}</code></pre>
+    <div class="flag">FAM{x_s1gn4tur3_r3v3rs3d_n1c3ly}</div>
+    <div class="lesson">
+      <b>Lesson:</b> a decoy branch in obfuscated logic can look exactly like the real algorithm,
+      especially when it's keyed to the most "obvious" input to try first. The fix is to isolate what
+      a routine does from any special case it carries for one particular input, and verify each half
+      independently against the server's actual behaviour rather than trusting the binary's own logic
+      wholesale.
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Shivakumar S · <a href="https://tryhackme.com/p/hackerdude07" target="_blank" rel="noopener noreferrer">TryHackMe</a> · <a href="../index.html#contact">Contact</a></p>
+</footer>
+</body>
+</html>
